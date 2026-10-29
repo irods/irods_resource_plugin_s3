@@ -87,6 +87,15 @@ namespace irods_s3 {
     int number_of_threads = 0;
     int oprType = -1;
 
+    // addRErrorMsg is not thread safe and the parallel transfer threads share a single
+    // rsComm, so all calls to it from this plugin must go through this function.
+    void safe_add_r_error_msg(rError_t& _r_error, int _status, const char* _msg)
+    {
+        static std::mutex r_error_mutex;
+        std::lock_guard lock(r_error_mutex);
+        addRErrorMsg(&_r_error, _status, _msg);
+    }
+
     // data per thread
     struct per_thread_data {
         std::ios_base::openmode open_mode;
@@ -916,7 +925,7 @@ namespace irods_s3 {
                 std::int64_t object_size = 0;
                 result = get_object_s3_status(object_key, bucket_context, object_size, object_status, storage_class);
                 if (!result.ok()) {
-                    addRErrorMsg( &_ctx.comm()->rError, 0, result.result().c_str());
+                    safe_add_r_error_msg(_ctx.comm()->rError, 0, result.result().c_str());
                     return PASS(result);
                 }
 
@@ -931,7 +940,7 @@ namespace irods_s3 {
                 const std::string restoration_tier = s3_get_restoration_tier(_ctx.prop_map());
                 result = handle_glacier_status(object_key, bucket_context, restoration_days, restoration_tier, object_status, storage_class);
                 if (!result.ok()) {
-                    addRErrorMsg( &_ctx.comm()->rError, 0, result.result().c_str());
+                    safe_add_r_error_msg(_ctx.comm()->rError, 0, result.result().c_str());
                     return PASS(result);
                 }
 
@@ -967,7 +976,7 @@ namespace irods_s3 {
             // If an error has occurred somewhere in the transport,
             // short circuit process and return error.
             if (!result.ok()) {
-                addRErrorMsg( &_ctx.comm()->rError, 0, result.result().c_str());
+                safe_add_r_error_msg(_ctx.comm()->rError, 0, result.result().c_str());
                 return PASS(result);
             }
 
@@ -1015,7 +1024,7 @@ namespace irods_s3 {
             std::tie(result, dstream_ptr, s3_transport_ptr) = make_dstream(_ctx, __FUNCTION__);
 
             if (!result.ok()) {
-                addRErrorMsg( &_ctx.comm()->rError, 0, result.result().c_str());
+                safe_add_r_error_msg(_ctx.comm()->rError, 0, result.result().c_str());
                 return PASS(result);
             }
 
@@ -1561,7 +1570,7 @@ namespace irods_s3 {
             // If an error has occurred somewhere in the transport,
             // short circuit process and return error.
             if (!result.ok()) {
-                addRErrorMsg( &_ctx.comm()->rError, 0, result.result().c_str());
+                safe_add_r_error_msg(_ctx.comm()->rError, 0, result.result().c_str());
                 return PASS(result);
             }
 
@@ -2112,7 +2121,7 @@ namespace irods_s3 {
         std::int64_t object_size = 0;
         ret = get_object_s3_status(object_key, bucket_context, object_size, object_status, storage_class);
         if (!ret.ok()) {
-            addRErrorMsg( &_ctx.comm()->rError, 0, ret.result().c_str());
+            safe_add_r_error_msg(_ctx.comm()->rError, 0, ret.result().c_str());
             return PASS(ret);
         }
 
@@ -2127,7 +2136,7 @@ namespace irods_s3 {
         const std::string restoration_tier = s3_get_restoration_tier(_ctx.prop_map());
         ret = handle_glacier_status(object_key, bucket_context, restoration_days, restoration_tier, object_status, storage_class);
         if (!ret.ok()) {
-            addRErrorMsg( &_ctx.comm()->rError, 0, ret.result().c_str());
+            safe_add_r_error_msg(_ctx.comm()->rError, 0, ret.result().c_str());
             return PASS(ret);
         }
 
